@@ -10,7 +10,7 @@ import AppKit
 
 /// Setup wizard view for initial configuration
 struct SetupWizardView: View {
-    @Bindable var appModel: AppModel
+    @Bindable var accountModel: AccountModel
 
     @State private var sessionKeyInput: String = ""
     @State private var isValidating: Bool = false
@@ -143,7 +143,7 @@ struct SetupWizardView: View {
         hasValidationSucceeded = false
 
         do {
-            let isValid = try await appModel.validateAndSaveSessionKey(sessionKeyInput)
+            let isValid = try await accountModel.validateAndSaveSessionKey(sessionKeyInput)
             if isValid {
                 hasValidationSucceeded = true
             } else {

@@ -23,7 +23,7 @@ actor UsageServiceStub: UsageServiceProtocol {
         self.isSessionKeyValid = isSessionKeyValid
     }
 
-    func fetchUsage(forceRefresh: Bool) async throws -> UsageData {
+    func fetchUsage(forceRefresh: Bool, organizationId: UUID?) async throws -> UsageData {
         switch fetchUsageResult {
         case .success(let data):
             return data

@@ -57,7 +57,7 @@ enum DemoDataFactory {
                 errorMessage: nil,
                 isLoading: false
             )
-            appModel.settings.isSonnetUsageShown = true
+            appModel.accounts[0].config.isSonnetUsageShown = true
 
         case .loading:
             appModel.applyDemoState(

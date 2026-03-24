@@ -50,7 +50,8 @@ protocol NotificationServiceProtocol {
     /// Evaluate thresholds and send notifications for new usage data
     func evaluateThresholds(
         usageData: UsageData,
-        settings: AppSettings
+        hasNotificationsEnabled: Bool,
+        notificationThresholds: NotificationThresholds
     ) async
 
     /// Send threshold notification

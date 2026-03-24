@@ -37,15 +37,16 @@ final class NotificationService: NSObject, NotificationServiceProtocol, UNUserNo
     /// Evaluate usage thresholds and send notifications
     func evaluateThresholds(
         usageData: UsageData,
-        settings: AppSettings
+        hasNotificationsEnabled: Bool,
+        notificationThresholds: NotificationThresholds
     ) async {
-        let thresholds = settings.notificationThresholds
+        let thresholds = notificationThresholds
         let percentage = usageData.sessionUsage.percentage
         let resetTime = usageData.sessionUsage.resetAt
 
         var state = await settingsRepository.loadNotificationState()
         let hasPermission = await checkNotificationPermissions()
-        let isNotificationEnabled = settings.hasNotificationsEnabled && hasPermission
+        let isNotificationEnabled = hasNotificationsEnabled && hasPermission
 
         let shouldNotifyWarning = state.shouldNotify(
             currentPercentage: percentage,
@@ -147,8 +148,9 @@ final class NotificationService: NSObject, NotificationServiceProtocol, UNUserNo
 
     private func shouldSendNotifications() async -> Bool {
         let systemPermission = await checkNotificationPermissions()
-        let settings = await settingsRepository.load()
-        return systemPermission && settings.hasNotificationsEnabled
+        // For the system-level gate, only check system permission here.
+        // The per-account hasNotificationsEnabled is checked in evaluateThresholds.
+        return systemPermission
     }
 
     // MARK: - UNUserNotificationCenterDelegate

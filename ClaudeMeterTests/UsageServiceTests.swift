@@ -13,17 +13,16 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: Data())
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         do {
-            _ = try await service.fetchUsage(forceRefresh: false)
+            _ = try await service.fetchUsage(forceRefresh: false, organizationId: nil)
             XCTFail("Expected noSessionKey error")
         } catch AppError.noSessionKey {
             // Expected
@@ -37,22 +36,21 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: Data())
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
         await cacheRepository.set(expectedUsage)
 
-        let usageData = try await service.fetchUsage(forceRefresh: false)
+        let usageData = try await service.fetchUsage(forceRefresh: false, organizationId: nil)
         let requestCount = await networkService.requestCount
         let lastEndpoint = await networkService.lastEndpoint
 
@@ -76,25 +74,22 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: responseData)
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
-        var settings = AppSettings.default
-        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
-        try await settingsRepository.save(settings)
+        let orgId = UUID(uuidString: TestConstants.organizationUUIDString)
         await cacheRepository.set(cachedUsage)
 
-        let usageData = try await service.fetchUsage(forceRefresh: true)
+        let usageData = try await service.fetchUsage(forceRefresh: true, organizationId: orgId)
         let cachedData = await cacheRepository.cachedData
         let requestCount = await networkService.requestCount
 
@@ -118,24 +113,21 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: responseData)
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
-        var settings = AppSettings.default
-        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
-        try await settingsRepository.save(settings)
+        let orgId = UUID(uuidString: TestConstants.organizationUUIDString)
 
-        _ = try await service.fetchUsage(forceRefresh: true)
+        _ = try await service.fetchUsage(forceRefresh: true, organizationId: orgId)
         let lastEndpoint = await networkService.lastEndpoint
 
         let expectedPath = "/organizations/\(TestConstants.organizationUUIDString)/usage"
@@ -155,25 +147,21 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: responseData)
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
 
-        var settings = AppSettings.default
-        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
-        try await settingsRepository.save(settings)
-
-        let usageData = try await service.fetchUsage(forceRefresh: true)
+        let orgId = UUID(uuidString: TestConstants.organizationUUIDString)
+        let usageData = try await service.fetchUsage(forceRefresh: true, organizationId: orgId)
 
         XCTAssertEqual(usageData.sessionUsage.utilization, TestConstants.sessionPercentage)
         XCTAssertEqual(usageData.weeklyUsage.utilization, TestConstants.weeklyPercentage)
@@ -194,26 +182,23 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: responseData)
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
 
-        var settings = AppSettings.default
-        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
-        try await settingsRepository.save(settings)
+        let orgId = UUID(uuidString: TestConstants.organizationUUIDString)
 
         do {
-            _ = try await service.fetchUsage(forceRefresh: true)
+            _ = try await service.fetchUsage(forceRefresh: true, organizationId: orgId)
             XCTFail("Expected invalidResponse error")
         } catch AppError.networkError(let networkError) {
             if case .invalidResponse = networkError {
@@ -238,25 +223,21 @@ final class UsageServiceTests: XCTestCase {
         let networkService = NetworkServiceStub(responseData: responseData)
         let cacheRepository = CacheRepositoryFake()
         let keychainRepository = KeychainRepositoryFake()
-        let settingsRepository = SettingsRepositoryFake()
 
         let service = UsageService(
             networkService: networkService,
             cacheRepository: cacheRepository,
             keychainRepository: keychainRepository,
-            settingsRepository: settingsRepository
+            keychainAccountName: "account_1"
         )
 
         try await keychainRepository.save(
             sessionKey: TestConstants.sessionKeyValue,
-            account: "default"
+            account: "account_1"
         )
 
-        var settings = AppSettings.default
-        settings.cachedOrganizationId = UUID(uuidString: TestConstants.organizationUUIDString)
-        try await settingsRepository.save(settings)
-
-        let usageData = try await service.fetchUsage(forceRefresh: true)
+        let orgId = UUID(uuidString: TestConstants.organizationUUIDString)
+        let usageData = try await service.fetchUsage(forceRefresh: true, organizationId: orgId)
 
         XCTAssertEqual(usageData.sonnetUsage?.utilization, TestConstants.sonnetPercentage)
         if let resetAt = usageData.sonnetUsage?.resetAt {

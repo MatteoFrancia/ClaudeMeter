@@ -10,8 +10,10 @@ import Foundation
 /// Protocol for Claude.ai usage operations
 protocol UsageServiceProtocol: Actor {
     /// Fetch usage data for the user's organization
-    /// - Parameter forceRefresh: If true, clears cache before fetching new data
-    func fetchUsage(forceRefresh: Bool) async throws -> UsageData
+    /// - Parameters:
+    ///   - forceRefresh: If true, clears cache before fetching new data
+    ///   - organizationId: Optional cached organization ID to skip org lookup
+    func fetchUsage(forceRefresh: Bool, organizationId: UUID?) async throws -> UsageData
 
     /// Fetch list of organizations for the user (from keychain)
     func fetchOrganizations() async throws -> [Organization]

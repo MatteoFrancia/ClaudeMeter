@@ -7,28 +7,10 @@
 
 import Foundation
 
-/// User preferences and app configuration
+/// Global application settings (non-per-account)
 struct AppSettings: Codable, Equatable, Sendable {
-    /// Refresh interval in seconds (60-600)
-    var refreshInterval: TimeInterval
-
-    /// Whether notifications are enabled
-    var hasNotificationsEnabled: Bool
-
-    /// Notification thresholds
-    var notificationThresholds: NotificationThresholds
-
-    /// Whether this is first launch
-    var isFirstLaunch: Bool
-
-    /// Last known organization ID (cached)
-    var cachedOrganizationId: UUID?
-
-    /// Whether to show Sonnet usage in the popover
-    var isSonnetUsageShown: Bool
-
-    /// Menu bar icon display style
-    var iconStyle: IconStyle
+    /// Per-account configurations (always exactly 2)
+    var accounts: [AccountConfig]
 
     /// Whether the global keyboard shortcut is enabled
     var isGlobalHotkeyEnabled: Bool
@@ -37,47 +19,47 @@ struct AppSettings: Codable, Equatable, Sendable {
     var globalHotkey: GlobalHotkey
 
     static let `default` = AppSettings(
-        refreshInterval: 60,
-        hasNotificationsEnabled: true,
-        notificationThresholds: .default,
-        isFirstLaunch: true,
-        cachedOrganizationId: nil,
-        isSonnetUsageShown: false,
-        iconStyle: .battery,
+        accounts: [
+            AccountConfig(
+                id: UUID(),
+                label: "Account 1",
+                isEnabled: false,
+                refreshInterval: 60,
+                hasNotificationsEnabled: true,
+                notificationThresholds: .default,
+                isSonnetUsageShown: false,
+                iconStyle: .battery,
+                cachedOrganizationId: nil,
+                isFirstLaunch: true
+            ),
+            AccountConfig(
+                id: UUID(),
+                label: "Account 2",
+                isEnabled: false,
+                refreshInterval: 60,
+                hasNotificationsEnabled: true,
+                notificationThresholds: .default,
+                isSonnetUsageShown: false,
+                iconStyle: .battery,
+                cachedOrganizationId: nil,
+                isFirstLaunch: true
+            ),
+        ],
         isGlobalHotkeyEnabled: false,
         globalHotkey: .default
     )
 
     enum CodingKeys: String, CodingKey {
-        case refreshInterval = "refresh_interval"
-        case hasNotificationsEnabled = "notifications_enabled"
-        case notificationThresholds = "notification_thresholds"
-        case isFirstLaunch = "is_first_launch"
-        case cachedOrganizationId = "cached_organization_id"
-        case isSonnetUsageShown = "show_sonnet_usage"
-        case iconStyle = "icon_style"
+        case accounts
         case isGlobalHotkeyEnabled = "global_hotkey_enabled"
         case globalHotkey = "global_hotkey"
     }
 }
 
 extension AppSettings {
-    /// Validate refresh interval is within bounds
-    mutating func setRefreshInterval(_ interval: TimeInterval) {
-        refreshInterval = max(60, min(600, interval))
-    }
-}
-
-extension AppSettings {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        refreshInterval = try container.decode(TimeInterval.self, forKey: .refreshInterval)
-        hasNotificationsEnabled = try container.decode(Bool.self, forKey: .hasNotificationsEnabled)
-        notificationThresholds = try container.decode(NotificationThresholds.self, forKey: .notificationThresholds)
-        isFirstLaunch = try container.decode(Bool.self, forKey: .isFirstLaunch)
-        cachedOrganizationId = try container.decodeIfPresent(UUID.self, forKey: .cachedOrganizationId)
-        isSonnetUsageShown = try container.decode(Bool.self, forKey: .isSonnetUsageShown)
-        iconStyle = try container.decode(IconStyle.self, forKey: .iconStyle)
+        accounts = try container.decodeIfPresent([AccountConfig].self, forKey: .accounts) ?? AppSettings.default.accounts
         isGlobalHotkeyEnabled = try container.decodeIfPresent(Bool.self, forKey: .isGlobalHotkeyEnabled) ?? false
         globalHotkey = try container.decodeIfPresent(GlobalHotkey.self, forKey: .globalHotkey) ?? .default
     }

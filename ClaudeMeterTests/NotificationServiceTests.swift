@@ -18,14 +18,17 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.warningThreshold = 75
-        settings.notificationThresholds.criticalThreshold = 90
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
+        thresholds.criticalThreshold = 90
 
         let usageData = makeUsageData(percentage: 80)
 
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertEqual(notificationCenter.addedRequests.count, 1)
         XCTAssertEqual(notificationCenter.addedRequests.first?.content.userInfo["threshold"] as? String, "warning")
@@ -39,13 +42,16 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = false
-        settings.notificationThresholds.warningThreshold = 75
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
 
         let usageData = makeUsageData(percentage: 80)
 
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: false,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertTrue(notificationCenter.addedRequests.isEmpty)
     }
@@ -60,13 +66,16 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.warningThreshold = 75
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
 
         let usageData = makeUsageData(percentage: 80)
 
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertTrue(notificationCenter.addedRequests.isEmpty)
     }
@@ -79,15 +88,22 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.warningThreshold = 75
-        settings.notificationThresholds.criticalThreshold = 90
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
+        thresholds.criticalThreshold = 90
 
         let usageData = makeUsageData(percentage: 80)
 
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertEqual(notificationCenter.addedRequests.count, 1)
     }
@@ -100,14 +116,17 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.warningThreshold = 75
-        settings.notificationThresholds.criticalThreshold = 90
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
+        thresholds.criticalThreshold = 90
 
         let usageData = makeUsageData(percentage: 95)
 
-        await service.evaluateThresholds(usageData: usageData, settings: settings)
+        await service.evaluateThresholds(
+            usageData: usageData,
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         let sentCritical = notificationCenter.addedRequests.contains { request in
             request.content.userInfo["threshold"] as? String == "critical"
@@ -123,14 +142,25 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.warningThreshold = 75
-        settings.notificationThresholds.criticalThreshold = 90
+        var thresholds = NotificationThresholds.default
+        thresholds.warningThreshold = 75
+        thresholds.criticalThreshold = 90
 
-        await service.evaluateThresholds(usageData: makeUsageData(percentage: 80), settings: settings)
-        await service.evaluateThresholds(usageData: makeUsageData(percentage: 50), settings: settings)
-        await service.evaluateThresholds(usageData: makeUsageData(percentage: 80), settings: settings)
+        await service.evaluateThresholds(
+            usageData: makeUsageData(percentage: 80),
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
+        await service.evaluateThresholds(
+            usageData: makeUsageData(percentage: 50),
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
+        await service.evaluateThresholds(
+            usageData: makeUsageData(percentage: 80),
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertEqual(notificationCenter.addedRequests.count, 2)
     }
@@ -143,15 +173,18 @@ final class NotificationServiceTests: XCTestCase {
             notificationCenter: notificationCenter
         )
 
-        var settings = AppSettings.default
-        settings.hasNotificationsEnabled = true
-        settings.notificationThresholds.isNotifiedOnReset = true
+        var thresholds = NotificationThresholds.default
+        thresholds.isNotifiedOnReset = true
 
         var state = NotificationState()
         state.lastPercentage = 50
         try? await settingsRepository.saveNotificationState(state)
 
-        await service.evaluateThresholds(usageData: makeUsageData(percentage: 0), settings: settings)
+        await service.evaluateThresholds(
+            usageData: makeUsageData(percentage: 0),
+            hasNotificationsEnabled: true,
+            notificationThresholds: thresholds
+        )
 
         XCTAssertEqual(notificationCenter.addedRequests.count, 1)
         XCTAssertEqual(notificationCenter.addedRequests.first?.content.categoryIdentifier, "usage.reset")

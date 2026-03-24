@@ -14,7 +14,7 @@ actor UsageService: UsageServiceProtocol {
     private let networkService: NetworkServiceProtocol
     private let cacheRepository: CacheRepositoryProtocol
     private let keychainRepository: KeychainRepositoryProtocol
-    private let settingsRepository: SettingsRepositoryProtocol
+    private let keychainAccountName: String
 
     private let maxRetries = Constants.Network.maxRetries
     private let baseURL = "https://claude.ai/api"
@@ -23,21 +23,30 @@ actor UsageService: UsageServiceProtocol {
         networkService: NetworkServiceProtocol,
         cacheRepository: CacheRepositoryProtocol,
         keychainRepository: KeychainRepositoryProtocol,
-        settingsRepository: SettingsRepositoryProtocol
+        keychainAccountName: String = "default"
     ) {
         self.networkService = networkService
         self.cacheRepository = cacheRepository
         self.keychainRepository = keychainRepository
-        self.settingsRepository = settingsRepository
+        self.keychainAccountName = keychainAccountName
     }
 
     /// Fetch usage data with cache integration and exponential backoff retry
-    func fetchUsage(forceRefresh: Bool = false) async throws -> UsageData {
+    func fetchUsage(forceRefresh: Bool = false, organizationId: UUID? = nil) async throws -> UsageData {
         let sessionKeyString: String
         do {
-            sessionKeyString = try await keychainRepository.retrieve(account: "default")
+            sessionKeyString = try await keychainRepository.retrieve(account: keychainAccountName)
         } catch KeychainError.notFound {
-            throw AppError.noSessionKey
+            // Migration fallback: account_1 can fall back to the legacy "default" keychain key
+            if keychainAccountName == "account_1" {
+                do {
+                    sessionKeyString = try await keychainRepository.retrieve(account: "default")
+                } catch {
+                    throw AppError.noSessionKey
+                }
+            } else {
+                throw AppError.noSessionKey
+            }
         } catch let error as KeychainError {
             throw AppError.keychainError(error)
         }
@@ -54,14 +63,13 @@ actor UsageService: UsageServiceProtocol {
             return cachedData
         }
 
-        // Get organization ID
-        let settings = await settingsRepository.load()
-        let organizationId: UUID
+        // Determine organization ID
+        let resolvedOrganizationId: UUID
 
-        if let cachedOrgId = settings.cachedOrganizationId {
-            organizationId = cachedOrgId
+        if let passedOrgId = organizationId {
+            resolvedOrganizationId = passedOrgId
         } else if let orgId = sessionKey.organizationId {
-            organizationId = orgId
+            resolvedOrganizationId = orgId
         } else {
             // Fetch organizations to get ID
             let orgs = try await fetchOrganizations()
@@ -69,7 +77,7 @@ actor UsageService: UsageServiceProtocol {
                   let uuid = firstOrg.organizationUUID else {
                 throw AppError.organizationNotFound
             }
-            organizationId = uuid
+            resolvedOrganizationId = uuid
         }
 
         // Fetch usage data with retry logic
@@ -78,7 +86,7 @@ actor UsageService: UsageServiceProtocol {
         for attempt in 0..<maxRetries {
             do {
                 let response: UsageAPIResponse = try await networkService.request(
-                    "\(baseURL)/organizations/\(organizationId)/usage",
+                    "\(baseURL)/organizations/\(resolvedOrganizationId)/usage",
                     method: .get,
                     sessionKey: sessionKey.value
                 )
@@ -133,9 +141,18 @@ actor UsageService: UsageServiceProtocol {
     func fetchOrganizations() async throws -> [Organization] {
         let sessionKeyString: String
         do {
-            sessionKeyString = try await keychainRepository.retrieve(account: "default")
+            sessionKeyString = try await keychainRepository.retrieve(account: keychainAccountName)
         } catch KeychainError.notFound {
-            throw AppError.noSessionKey
+            // Migration fallback for account_1
+            if keychainAccountName == "account_1" {
+                do {
+                    sessionKeyString = try await keychainRepository.retrieve(account: "default")
+                } catch {
+                    throw AppError.noSessionKey
+                }
+            } else {
+                throw AppError.noSessionKey
+            }
         } catch let error as KeychainError {
             throw AppError.keychainError(error)
         }

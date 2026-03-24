@@ -10,7 +10,7 @@ import AppKit
 
 /// Usage popover view with detailed metrics
 struct UsagePopoverView: View {
-    @Bindable var appModel: AppModel
+    @Bindable var accountModel: AccountModel
     let onRequestClose: (() -> Void)?
     @Environment(\.openSettings) private var openSettings
 
@@ -27,10 +27,10 @@ struct UsagePopoverView: View {
                 // Refresh button
                 Button(action: {
                     Task {
-                        await appModel.refreshUsage(forceRefresh: true)
+                        await accountModel.refreshUsage(forceRefresh: true)
                     }
                 }) {
-                    if appModel.isRefreshing {
+                    if accountModel.isRefreshing {
                         ProgressView()
                             .scaleEffect(0.7)
                             .frame(width: 20, height: 20)
@@ -39,7 +39,7 @@ struct UsagePopoverView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(appModel.isRefreshing)
+                .disabled(accountModel.isRefreshing)
                 .help("Refresh usage data")
                 .keyboardShortcut("r", modifiers: .command)
             }
@@ -48,7 +48,7 @@ struct UsagePopoverView: View {
             Divider()
 
             // Error banner
-            if let errorMessage = appModel.errorMessage {
+            if let errorMessage = accountModel.errorMessage {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
@@ -64,7 +64,7 @@ struct UsagePopoverView: View {
                         // Retry button for recoverable errors
                         Button("Retry") {
                             Task {
-                                await appModel.refreshUsage(forceRefresh: true)
+                                await accountModel.refreshUsage(forceRefresh: true)
                             }
                         }
                         .buttonStyle(.bordered)
@@ -85,7 +85,7 @@ struct UsagePopoverView: View {
             }
 
             // Content
-            if let usageData = appModel.usageData {
+            if let usageData = accountModel.usageData {
                 ScrollView {
                     VStack(spacing: 16) {
                         // Session usage card
@@ -105,7 +105,7 @@ struct UsagePopoverView: View {
                         )
 
                         // Sonnet usage card (conditional rendering)
-                        if appModel.settings.isSonnetUsageShown, let sonnetUsage = usageData.sonnetUsage {
+                        if accountModel.config.isSonnetUsageShown, let sonnetUsage = usageData.sonnetUsage {
                             UsageCardView(
                                 title: "Weekly Sonnet",
                                 usageLimit: sonnetUsage,

@@ -23,7 +23,11 @@ final class NotificationServiceSpy: NotificationServiceProtocol {
         return true
     }
 
-    func evaluateThresholds(usageData: UsageData, settings: AppSettings) async {
+    func evaluateThresholds(
+        usageData: UsageData,
+        hasNotificationsEnabled: Bool,
+        notificationThresholds: NotificationThresholds
+    ) async {
         lastEvaluatedUsageData = usageData
     }
 

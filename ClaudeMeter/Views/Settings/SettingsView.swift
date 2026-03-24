@@ -9,9 +9,208 @@ import SwiftUI
 import ServiceManagement
 import AppKit
 
-/// Settings view with tabbed interface
+/// Settings view with tabbed interface: two account tabs, General, and About.
 struct SettingsView: View {
     @Bindable var appModel: AppModel
+
+    @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    @State private var hasAccessibilityPermission: Bool = true
+
+    var body: some View {
+        TabView {
+            accountTab(for: appModel.accounts[0])
+                .tabItem { Label(appModel.accounts[0].config.label, systemImage: "person.circle") }
+            accountTab(for: appModel.accounts[1])
+                .tabItem { Label(appModel.accounts[1].config.label, systemImage: "person.circle") }
+            generalTab
+                .tabItem { Label("General", systemImage: "gearshape") }
+            aboutTab
+                .tabItem { Label("About", systemImage: "info.circle") }
+        }
+        .frame(width: 500)
+        .onAppear {
+            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
+        }
+        .onChange(of: launchAtLogin) { _, newValue in
+            updateLaunchAtLogin(newValue)
+        }
+        .onChange(of: appModel.isGlobalHotkeyEnabled) { _, _ in
+            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
+        }
+    }
+
+    // MARK: - Account Tab
+
+    private func accountTab(for accountModel: AccountModel) -> some View {
+        AccountSettingsView(accountModel: accountModel)
+    }
+
+    // MARK: - General Tab
+
+    private var generalTab: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            launchAtLoginSection
+            globalHotkeySection
+        }
+        .padding(24)
+    }
+
+    // MARK: - Launch at Login Section
+
+    private var launchAtLoginSection: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Start at Login")
+                    .font(.subheadline)
+                Text("Automatically launch ClaudeMeter when you log in")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: $launchAtLogin)
+                .labelsHidden()
+        }
+        .padding()
+        .background(.quaternary.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Global Hotkey Section
+
+    private var globalHotkeySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Global Keyboard Shortcut")
+                        .font(.subheadline)
+                    Text("Open the menu bar popover from any application")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: $appModel.isGlobalHotkeyEnabled)
+                    .labelsHidden()
+            }
+
+            if appModel.isGlobalHotkeyEnabled {
+                HStack(spacing: 8) {
+                    HotkeyRecorderView(hotkey: $appModel.globalHotkey)
+                        .frame(width: 140, height: 28)
+
+                    Text("Click to change")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !hasAccessibilityPermission {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("Requires Accessibility permission to work")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button("Open Settings") {
+                            openSystemAccessibilitySettings()
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(.quaternary.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - About Tab
+
+    private var aboutTab: some View {
+        VStack(spacing: 24) {
+            // App Icon
+            if let appIconImage = NSImage(named: "AppIcon") {
+                Image(nsImage: appIconImage)
+                    .resizable()
+                    .frame(width: 128, height: 128)
+                    .cornerRadius(22)
+                    .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+            } else {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 80))
+                    .foregroundStyle(.blue)
+            }
+
+            // App Name & Version
+            VStack(spacing: 8) {
+                Text("ClaudeMeter")
+                    .font(.system(size: 28, weight: .semibold))
+
+                if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                   let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
+                    Text("Version \(version) (\(build))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            // Copyright
+            VStack(spacing: 4) {
+                Text("© 2025 Edd Mann | © 2026 Matteo Francia")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Text("Monitor your Claude.ai usage limits.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            // Project Link
+            Link(destination: URL(string: "https://github.com/eddmann/ClaudeMeter")!) {
+                HStack {
+                    Image(systemName: "link.circle.fill")
+                    Text("View Project on GitHub")
+                }
+                .frame(maxWidth: 280)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Actions
+
+    private func updateLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+
+    private func openSystemAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+// MARK: - Account Settings View
+
+/// Per-account settings panel shown in each account tab.
+struct AccountSettingsView: View {
+    @Bindable var accountModel: AccountModel
 
     @State private var sessionKey: String = ""
     @State private var isSessionKeyShown: Bool = false
@@ -24,60 +223,88 @@ struct SettingsView: View {
     @State private var hasTestNotificationSucceeded: Bool = false
     @State private var notificationError: String?
 
-    @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
-    @State private var hasAccessibilityPermission: Bool = true
-
     var body: some View {
-        TabView {
-            generalTab
-                .tabItem { Label("General", systemImage: "gearshape") }
-            notificationsTab
-                .tabItem { Label("Notifications", systemImage: "bell") }
-            aboutTab
-                .tabItem { Label("About", systemImage: "info.circle") }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !accountModel.isReady {
+                    VStack {
+                        Spacer()
+                        ProgressView("Loading settings...")
+                            .controlSize(.large)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 200)
+                } else {
+                    accountLabelSection
+                    accountEnableSection
+                    sessionKeySection
+                    refreshIntervalSection
+                    sonnetUsageSection
+                    iconStyleSection
+                    notificationsSection
+                }
+            }
+            .padding(24)
         }
-        .frame(width: 500)
         .onAppear {
-            loadSettings()
+            Task { @MainActor in
+                sessionKey = await accountModel.loadSessionKey() ?? ""
+                await updateNotificationStatus()
+            }
         }
-        .onChange(of: appModel.settings.hasNotificationsEnabled) { _, newValue in
+        .onChange(of: accountModel.config.hasNotificationsEnabled) { _, newValue in
             Task {
                 if newValue {
-                    await appModel.requestNotificationPermissionIfNeeded()
+                    await accountModel.requestNotificationPermissionIfNeeded()
                 }
                 await updateNotificationStatus()
             }
         }
-        .onChange(of: launchAtLogin) { _, newValue in
-            updateLaunchAtLogin(newValue)
-        }
-        .onChange(of: appModel.settings.isGlobalHotkeyEnabled) { _, _ in
-            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
-        }
     }
 
-    // MARK: - General Tab
+    // MARK: - Account Label Section
 
-    private var generalTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if !appModel.isReady {
-                VStack {
-                    Spacer()
-                    ProgressView("Loading settings...")
-                        .controlSize(.large)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                sessionKeySection
-                refreshIntervalSection
-                sonnetUsageSection
-                iconStyleSection
-                launchAtLoginSection
-                globalHotkeySection
+    private var accountLabelSection: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Account Label")
+                    .font(.subheadline)
+                Text("Custom name shown in the menu bar picker")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+
+            Spacer()
+
+            TextField("Account name", text: $accountModel.config.label)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 160)
         }
-        .padding(24)
+        .padding()
+        .background(.quaternary.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Account Enable Section
+
+    private var accountEnableSection: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Enable Account")
+                    .font(.subheadline)
+                Text("Show this account's icon in the menu bar")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Toggle("", isOn: $accountModel.config.isEnabled)
+                .labelsHidden()
+        }
+        .padding()
+        .background(.quaternary.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     // MARK: - Session Key Section
@@ -133,9 +360,12 @@ struct SettingsView: View {
                 }
 
                 if let message = sessionKeyValidationMessage {
-                    Label(message, systemImage: hasSessionKeyValidationSucceeded ? "checkmark.circle.fill" : "xmark.circle.fill")
-                        .font(.caption)
-                        .foregroundStyle(hasSessionKeyValidationSucceeded ? .green : .red)
+                    Label(
+                        message,
+                        systemImage: hasSessionKeyValidationSucceeded ? "checkmark.circle.fill" : "xmark.circle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(hasSessionKeyValidationSucceeded ? .green : .red)
                 }
 
                 Spacer()
@@ -160,7 +390,7 @@ struct SettingsView: View {
 
             Spacer()
 
-            Picker("", selection: $appModel.settings.refreshInterval) {
+            Picker("", selection: $accountModel.config.refreshInterval) {
                 Text("1 minute").tag(60.0)
                 Text("5 minutes").tag(300.0)
                 Text("10 minutes").tag(600.0)
@@ -188,7 +418,7 @@ struct SettingsView: View {
 
             Spacer()
 
-            Toggle("", isOn: $appModel.settings.isSonnetUsageShown)
+            Toggle("", isOn: $accountModel.config.isSonnetUsageShown)
                 .labelsHidden()
         }
         .padding()
@@ -207,102 +437,28 @@ struct SettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            IconStylePicker(selection: $appModel.settings.iconStyle)
+            IconStylePicker(selection: $accountModel.config.iconStyle)
         }
         .padding()
         .background(.quaternary.opacity(0.3))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    // MARK: - Launch at Login Section
+    // MARK: - Notifications Section
 
-    private var launchAtLoginSection: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Start at Login")
-                    .font(.subheadline)
-                Text("Automatically launch ClaudeMeter when you log in")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Toggle("", isOn: $launchAtLogin)
-                .labelsHidden()
-        }
-        .padding()
-        .background(.quaternary.opacity(0.3))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    // MARK: - Global Hotkey Section
-
-    private var globalHotkeySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Global Keyboard Shortcut")
-                        .font(.subheadline)
-                    Text("Open the menu bar popover from any application")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Toggle("", isOn: $appModel.settings.isGlobalHotkeyEnabled)
-                    .labelsHidden()
-            }
-
-            if appModel.settings.isGlobalHotkeyEnabled {
-                HStack(spacing: 8) {
-                    HotkeyRecorderView(hotkey: $appModel.settings.globalHotkey)
-                        .frame(width: 140, height: 28)
-
-                    Text("Click to change")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !hasAccessibilityPermission {
-                    HStack(spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text("Requires Accessibility permission to work")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                        Button("Open Settings") {
-                            openSystemAccessibilitySettings()
-                        }
-                        .buttonStyle(.link)
-                        .font(.caption)
-                    }
-                }
-            }
-        }
-        .padding()
-        .background(.quaternary.opacity(0.3))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    // MARK: - Notifications Tab
-
-    private var notificationsTab: some View {
+    private var notificationsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             enableNotificationsSection
             thresholdsSection
-                .opacity(appModel.settings.hasNotificationsEnabled ? 1 : 0.5)
-                .allowsHitTesting(appModel.settings.hasNotificationsEnabled)
+                .opacity(accountModel.config.hasNotificationsEnabled ? 1 : 0.5)
+                .allowsHitTesting(accountModel.config.hasNotificationsEnabled)
             resetNotificationSection
-                .opacity(appModel.settings.hasNotificationsEnabled ? 1 : 0.5)
-                .allowsHitTesting(appModel.settings.hasNotificationsEnabled)
+                .opacity(accountModel.config.hasNotificationsEnabled ? 1 : 0.5)
+                .allowsHitTesting(accountModel.config.hasNotificationsEnabled)
             testNotificationSection
-                .opacity(appModel.settings.hasNotificationsEnabled ? 1 : 0.5)
-                .allowsHitTesting(appModel.settings.hasNotificationsEnabled)
+                .opacity(accountModel.config.hasNotificationsEnabled ? 1 : 0.5)
+                .allowsHitTesting(accountModel.config.hasNotificationsEnabled)
         }
-        .padding(24)
     }
 
     private var enableNotificationsSection: some View {
@@ -318,7 +474,7 @@ struct SettingsView: View {
 
                 Spacer()
 
-                Toggle("", isOn: $appModel.settings.hasNotificationsEnabled)
+                Toggle("", isOn: $accountModel.config.hasNotificationsEnabled)
                     .labelsHidden()
             }
 
@@ -439,9 +595,12 @@ struct SettingsView: View {
             }
 
             if let message = testNotificationMessage {
-                Label(message, systemImage: hasTestNotificationSucceeded ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .font(.caption)
-                    .foregroundStyle(hasTestNotificationSucceeded ? .green : .red)
+                Label(
+                    message,
+                    systemImage: hasTestNotificationSucceeded ? "checkmark.circle.fill" : "xmark.circle.fill"
+                )
+                .font(.caption)
+                .foregroundStyle(hasTestNotificationSucceeded ? .green : .red)
             }
 
             Spacer()
@@ -455,107 +614,42 @@ struct SettingsView: View {
 
     private var warningThresholdBinding: Binding<Double> {
         Binding(
-            get: { appModel.settings.notificationThresholds.warningThreshold },
-            set: { appModel.settings.notificationThresholds.warningThreshold = $0 }
+            get: { accountModel.config.notificationThresholds.warningThreshold },
+            set: { accountModel.config.notificationThresholds.warningThreshold = $0 }
         )
     }
 
     private var criticalThresholdBinding: Binding<Double> {
         Binding(
-            get: { appModel.settings.notificationThresholds.criticalThreshold },
-            set: { appModel.settings.notificationThresholds.criticalThreshold = $0 }
+            get: { accountModel.config.notificationThresholds.criticalThreshold },
+            set: { accountModel.config.notificationThresholds.criticalThreshold = $0 }
         )
     }
 
     private var isNotifiedOnResetBinding: Binding<Bool> {
         Binding(
-            get: { appModel.settings.notificationThresholds.isNotifiedOnReset },
-            set: { appModel.settings.notificationThresholds.isNotifiedOnReset = $0 }
+            get: { accountModel.config.notificationThresholds.isNotifiedOnReset },
+            set: { accountModel.config.notificationThresholds.isNotifiedOnReset = $0 }
         )
     }
 
     private var warningThresholdValue: Double {
-        appModel.settings.notificationThresholds.warningThreshold
+        accountModel.config.notificationThresholds.warningThreshold
     }
 
     private var criticalThresholdValue: Double {
-        appModel.settings.notificationThresholds.criticalThreshold
-    }
-
-    // MARK: - About Tab
-
-    private var aboutTab: some View {
-        VStack(spacing: 24) {
-            // App Icon
-            if let appIconImage = NSImage(named: "AppIcon") {
-                Image(nsImage: appIconImage)
-                    .resizable()
-                    .frame(width: 128, height: 128)
-                    .cornerRadius(22)
-                    .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
-            } else {
-                Image(systemName: "chart.bar.fill")
-                    .font(.system(size: 80))
-                    .foregroundStyle(.blue)
-            }
-
-            // App Name & Version
-            VStack(spacing: 8) {
-                Text("ClaudeMeter")
-                    .font(.system(size: 28, weight: .semibold))
-
-                if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-                   let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String {
-                    Text("Version \(version) (\(build))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            // Copyright
-            VStack(spacing: 4) {
-                Text("© 2025 Edd Mann | © 2026 Matteo Francia")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Text("Monitor your Claude.ai usage limits.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            // Project Link
-            Link(destination: URL(string: "https://github.com/eddmann/ClaudeMeter")!) {
-                HStack {
-                    Image(systemName: "link.circle.fill")
-                    Text("View Project on GitHub")
-                }
-                .frame(maxWidth: 280)
-                .padding(.vertical, 10)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity)
+        accountModel.config.notificationThresholds.criticalThreshold
     }
 
     // MARK: - Actions
 
-    private func loadSettings() {
-        Task { @MainActor in
-            sessionKey = await appModel.loadSessionKey() ?? ""
-            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
-            await updateNotificationStatus()
-        }
-    }
-
     @MainActor
     private func updateNotificationStatus() async {
-        let hasPermission = await appModel.checkNotificationPermissions()
+        let hasPermission = await accountModel.checkNotificationPermissions()
         if !hasPermission {
             notificationError = "Notifications disabled in System Settings"
-            if appModel.settings.hasNotificationsEnabled {
-                appModel.settings.hasNotificationsEnabled = false
+            if accountModel.config.hasNotificationsEnabled {
+                accountModel.config.hasNotificationsEnabled = false
             }
         } else {
             notificationError = nil
@@ -575,7 +669,7 @@ struct SettingsView: View {
         hasSessionKeyValidationSucceeded = false
 
         do {
-            let isValid = try await appModel.validateAndSaveSessionKey(sessionKey)
+            let isValid = try await accountModel.validateAndSaveSessionKey(sessionKey)
 
             if isValid {
                 sessionKeyValidationMessage = "Session key saved"
@@ -604,7 +698,7 @@ struct SettingsView: View {
     private func clearSessionKey() {
         Task { @MainActor in
             do {
-                try await appModel.clearSessionKey()
+                try await accountModel.clearSessionKey()
                 sessionKey = ""
                 sessionKeyValidationMessage = nil
                 hasSessionKeyValidationSucceeded = false
@@ -615,19 +709,6 @@ struct SettingsView: View {
         }
     }
 
-    private func updateLaunchAtLogin(_ enabled: Bool) {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-        } catch {
-            // Revert the toggle if it failed
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-        }
-    }
-
     @MainActor
     private func sendTestNotification() async {
         isSendingTestNotification = true
@@ -635,10 +716,10 @@ struct SettingsView: View {
         hasTestNotificationSucceeded = false
 
         do {
-            let hasPermission = await appModel.checkNotificationPermissions()
+            let hasPermission = await accountModel.checkNotificationPermissions()
             if !hasPermission {
-                await appModel.requestNotificationPermissionIfNeeded()
-                let granted = await appModel.checkNotificationPermissions()
+                await accountModel.requestNotificationPermissionIfNeeded()
+                let granted = await accountModel.checkNotificationPermissions()
                 if !granted {
                     testNotificationMessage = "Permission denied"
                     hasTestNotificationSucceeded = false
@@ -647,13 +728,11 @@ struct SettingsView: View {
                 }
             }
 
-            // Send test notification
-            try await appModel.sendTestNotification()
+            try await accountModel.sendTestNotification()
 
             testNotificationMessage = "Test notification sent!"
             hasTestNotificationSucceeded = true
 
-            // Clear message after 2 seconds
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
                 testNotificationMessage = nil
@@ -669,12 +748,6 @@ struct SettingsView: View {
 
     private func openSystemNotificationSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    private func openSystemAccessibilitySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
     }
