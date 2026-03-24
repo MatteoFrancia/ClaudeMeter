@@ -13,6 +13,11 @@ Keep track of your Claude.ai plan usage at a glance.
 - **Smart notifications** - Configurable alerts at warning and critical thresholds (defaults: 75% and 90%)
 - **Auto-refresh** - Automatic usage updates every 1 minute, 5 minutes, or 10 minutes
 
+### Additional Features (not in the original app)
+
+- **Multi-account support** - Monitor two separate Claude accounts simultaneously, switching between them directly from the menu bar
+- **Global keyboard shortcut** - Configure a system-wide hotkey to open/close the ClaudeMeter popover from any app
+
 ## Screenshots
 
 ### Menu Bar
