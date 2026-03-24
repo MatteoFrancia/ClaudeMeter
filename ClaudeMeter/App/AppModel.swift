@@ -43,6 +43,11 @@ final class AppModel {
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     @ObservationIgnored private var hasLoadedSettings: Bool = false
     @ObservationIgnored private let refreshClock = ContinuousClock()
+    @ObservationIgnored private let hotkeyService = HotkeyService()
+
+    var isGlobalHotkeyPermissionGranted: Bool {
+        hotkeyService.hasAccessibilityPermission
+    }
 
     // MARK: - Initialization
 
@@ -84,6 +89,10 @@ final class AppModel {
         if isSetupComplete {
             await refreshUsage(forceRefresh: true)
             startRefreshLoop()
+        }
+
+        if settings.isGlobalHotkeyEnabled {
+            hotkeyService.start(with: settings.globalHotkey)
         }
 
         startWakeObserver()
@@ -200,6 +209,16 @@ final class AppModel {
 
         if previous.refreshInterval != settings.refreshInterval {
             startRefreshLoop()
+        }
+
+        let hotkeyChanged = previous.isGlobalHotkeyEnabled != settings.isGlobalHotkeyEnabled
+                         || previous.globalHotkey != settings.globalHotkey
+        if hotkeyChanged {
+            if settings.isGlobalHotkeyEnabled {
+                hotkeyService.start(with: settings.globalHotkey)
+            } else {
+                hotkeyService.stop()
+            }
         }
     }
 

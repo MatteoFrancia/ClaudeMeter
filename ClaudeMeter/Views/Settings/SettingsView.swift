@@ -25,6 +25,7 @@ struct SettingsView: View {
     @State private var notificationError: String?
 
     @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    @State private var hasAccessibilityPermission: Bool = true
 
     var body: some View {
         TabView {
@@ -50,6 +51,9 @@ struct SettingsView: View {
         .onChange(of: launchAtLogin) { _, newValue in
             updateLaunchAtLogin(newValue)
         }
+        .onChange(of: appModel.settings.isGlobalHotkeyEnabled) { _, _ in
+            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
+        }
     }
 
     // MARK: - General Tab
@@ -70,6 +74,7 @@ struct SettingsView: View {
                 sonnetUsageSection
                 iconStyleSection
                 launchAtLoginSection
+                globalHotkeySection
             }
         }
         .padding(24)
@@ -225,6 +230,57 @@ struct SettingsView: View {
 
             Toggle("", isOn: $launchAtLogin)
                 .labelsHidden()
+        }
+        .padding()
+        .background(.quaternary.opacity(0.3))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: - Global Hotkey Section
+
+    private var globalHotkeySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Global Keyboard Shortcut")
+                        .font(.subheadline)
+                    Text("Open the menu bar popover from any application")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: $appModel.settings.isGlobalHotkeyEnabled)
+                    .labelsHidden()
+            }
+
+            if appModel.settings.isGlobalHotkeyEnabled {
+                HStack(spacing: 8) {
+                    HotkeyRecorderView(hotkey: $appModel.settings.globalHotkey)
+                        .frame(width: 140, height: 28)
+
+                    Text("Click to change")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !hasAccessibilityPermission {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Text("Requires Accessibility permission to work")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button("Open Settings") {
+                            openSystemAccessibilitySettings()
+                        }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                    }
+                }
+            }
         }
         .padding()
         .background(.quaternary.opacity(0.3))
@@ -458,7 +514,7 @@ struct SettingsView: View {
 
             // Copyright
             VStack(spacing: 4) {
-                Text("© 2025 Edd Mann")
+                Text("© 2025 Edd Mann | © 2026 Matteo Francia")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -488,6 +544,7 @@ struct SettingsView: View {
     private func loadSettings() {
         Task { @MainActor in
             sessionKey = await appModel.loadSessionKey() ?? ""
+            hasAccessibilityPermission = appModel.isGlobalHotkeyPermissionGranted
             await updateNotificationStatus()
         }
     }
@@ -612,6 +669,12 @@ struct SettingsView: View {
 
     private func openSystemNotificationSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func openSystemAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
     }
