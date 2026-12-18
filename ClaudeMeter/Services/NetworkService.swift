@@ -8,15 +8,18 @@
 import Foundation
 import os
 
-/// Actor-isolated network service using URLSession
+/// Actor-isolated network service.
+///
+/// Requests are executed by `WebSessionClient` inside an invisible WKWebView:
+/// since December 2026 Cloudflare blocks plain URLSession requests to claude.ai
+/// with a 403 challenge, while a real WebKit engine passes it.
 actor NetworkService: NetworkServiceProtocol {
     private static let logger = Logger(subsystem: "com.claudemeter", category: "NetworkService")
-    private let session: URLSession
+    private static let requestTimeout: TimeInterval = 30
+    private let client: WebSessionClient
 
-    init(configuration: URLSessionConfiguration = .default) {
-        configuration.timeoutIntervalForRequest = 30
-        configuration.timeoutIntervalForResource = 30
-        self.session = URLSession(configuration: configuration)
+    init(client: WebSessionClient = WebSessionClient()) {
+        self.client = client
     }
 
     /// Perform a generic HTTP request
@@ -34,49 +37,48 @@ actor NetworkService: NetworkServiceProtocol {
             throw NetworkError.invalidURL
         }
 
-        var request = URLRequest(url: url)
-        request.httpMethod = method.rawValue
+        let response = try await client.fetch(
+            url: url,
+            method: method.rawValue,
+            sessionKey: sessionKey,
+            timeout: Self.requestTimeout
+        )
 
-        // Set proper headers to avoid Cloudflare bot detection
-        request.setValue("sessionKey=\(sessionKey)", forHTTPHeaderField: "Cookie")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
-        request.setValue("https://claude.ai", forHTTPHeaderField: "Referer")
-        request.setValue("claude.ai", forHTTPHeaderField: "Origin")
-        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
-        request.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
-        request.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
-
-        let (data, response) = try await session.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.invalidResponse
-        }
-
-        // Handle HTTP status codes
-        guard (200...299).contains(httpResponse.statusCode) else {
-            let responseBody = String(data: data, encoding: .utf8) ?? "<unable to decode>"
-            Self.logger.error("HTTP \(httpResponse.statusCode) from \(endpoint): \(responseBody)")
-
-            if httpResponse.statusCode == 401 {
-                throw NetworkError.authenticationFailed
-            }
-            if httpResponse.statusCode == 429 {
-                throw NetworkError.rateLimitExceeded
-            }
-            throw NetworkError.httpError(statusCode: httpResponse.statusCode)
+        if let error = Self.error(for: response) {
+            Self.logger.error("HTTP \(response.statusCode) from \(endpoint): \(String(response.body.prefix(500)))")
+            throw error
         }
 
         // Decode response
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            let result = try decoder.decode(T.self, from: data)
-            return result
+            return try decoder.decode(T.self, from: Data(response.body.utf8))
         } catch {
-            let responseBody = String(data: data, encoding: .utf8) ?? "<unable to decode>"
-            Self.logger.error("Failed to decode response from \(endpoint): \(error.localizedDescription)\nResponse: \(responseBody)")
+            Self.logger.error("Failed to decode response from \(endpoint): \(error.localizedDescription)\nResponse: \(String(response.body.prefix(500)))")
             throw NetworkError.decodingFailed(underlyingError: error)
         }
+    }
+
+    /// Map an HTTP response to the error it represents, or nil on success
+    static func error(for response: WebResponse) -> NetworkError? {
+        let status = response.statusCode
+        if (200...299).contains(status) { return nil }
+
+        if WebSessionClient.isCloudflareChallenge(response) {
+            return .blockedByBotProtection
+        }
+        if status == 401 {
+            return .authenticationFailed
+        }
+        // claude.ai now answers an invalid or expired session with 403
+        // `permission_error` / `account_session_invalid` instead of 401
+        if status == 403 && response.body.contains("account_session_invalid") {
+            return .authenticationFailed
+        }
+        if status == 429 {
+            return .rateLimitExceeded
+        }
+        return .httpError(statusCode: status)
     }
 }

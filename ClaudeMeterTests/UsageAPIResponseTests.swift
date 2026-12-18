@@ -1,0 +1,30 @@
+//
+//  UsageAPIResponseTests.swift
+//  ClaudeMeterTests
+//
+
+import XCTest
+@testable import ClaudeMeter
+
+final class UsageAPIResponseTests: XCTestCase {
+    func test_resetDatesWithoutFractionalSeconds_areParsed() throws {
+        let json = #"""
+        {"five_hour":{"utilization":8.0,"resets_at":"2026-12-17T06:20:00+00:00"},
+         "seven_day":{"utilization":12.0,"resets_at":"2026-12-19T20:00:00+00:00"}}
+        """#
+        let response = try JSONDecoder().decode(UsageAPIResponse.self, from: Data(json.utf8))
+        let usage = try response.toDomain()
+
+        XCTAssertEqual(usage.sessionUsage.resetAt, ISO8601DateFormatter().date(from: "2026-12-17T06:20:00Z"))
+        XCTAssertEqual(usage.weeklyUsage.resetAt, ISO8601DateFormatter().date(from: "2026-12-19T20:00:00Z"))
+    }
+
+    func test_resetDatesWithFractionalSeconds_areStillParsed() throws {
+        let json = #"""
+        {"five_hour":{"utilization":8.0,"resets_at":"2026-12-17T06:20:00.123456+00:00"},
+         "seven_day":{"utilization":12.0,"resets_at":"2026-12-19T20:00:00.5+00:00"}}
+        """#
+        let response = try JSONDecoder().decode(UsageAPIResponse.self, from: Data(json.utf8))
+        XCTAssertNoThrow(try response.toDomain())
+    }
+}

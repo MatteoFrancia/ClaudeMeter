@@ -153,6 +153,9 @@ Types: `feat`, `fix`, `refactor`, `docs`, `test`
 - `build/` output directory
 
 ### Non-Obvious Patterns
+- Network requests go through `WebSessionClient` (invisible `WKWebView` + `fetch()`), not `URLSession`: since Dec 2026 Cloudflare blocks plain HTTP clients on claude.ai with a 403 challenge. See CHANGELOG `[Unreleased]` for details
+- claude.ai answers an invalid session with 403 `account_session_invalid` (not only 401): mapped to `authenticationFailed`
+- `resets_at` may come with or without fractional seconds: use `UsageAPIResponse.parseDate`
 - Cache TTL is 55 seconds (< 60s minimum refresh interval)
 - Staleness threshold: 1200 seconds (shows "stale" indicator)
 - Retry: 2^n for network errors, 3^n for rate limits, no retry for auth failures

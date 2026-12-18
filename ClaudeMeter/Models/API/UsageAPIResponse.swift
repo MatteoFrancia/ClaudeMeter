@@ -48,23 +48,33 @@ enum MappingError: LocalizedError {
 
 /// Extension to map API response to domain model
 extension UsageAPIResponse {
-    func toDomain() throws -> UsageData {
-        // Configure ISO8601 formatter with proper options
-        let iso8601Formatter = ISO8601DateFormatter()
-        iso8601Formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    /// Parse an ISO8601 date with or without fractional seconds.
+    ///
+    /// Since ~2026-12-16 the API returns `resets_at` without fractional seconds
+    /// (e.g. `2026-12-17T06:20:00+00:00`); before it included them. Both are accepted.
+    static func parseDate(_ string: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: string) { return date }
 
+        let withoutFraction = ISO8601DateFormatter()
+        withoutFraction.formatOptions = [.withInternetDateTime]
+        return withoutFraction.date(from: string)
+    }
+
+    func toDomain() throws -> UsageData {
         // Parse reset dates (must be present and valid)
         let sessionResetDate: Date
         let weeklyResetDate: Date
 
         guard let sessionResetString = fiveHour.resetsAt,
-              let parsedDate = iso8601Formatter.date(from: sessionResetString) else {
+              let parsedDate = Self.parseDate(sessionResetString) else {
             throw MappingError.missingCriticalField(field: "fiveHour.resetsAt")
         }
         sessionResetDate = parsedDate
 
         guard let weeklyResetString = sevenDay.resetsAt,
-              let parsedDate = iso8601Formatter.date(from: weeklyResetString) else {
+              let parsedDate = Self.parseDate(weeklyResetString) else {
             throw MappingError.missingCriticalField(field: "sevenDay.resetsAt")
         }
         weeklyResetDate = parsedDate
@@ -74,7 +84,7 @@ extension UsageAPIResponse {
             let sonnetResetDate: Date
 
             if let sonnetResetString = sonnet.resetsAt,
-               let parsedDate = iso8601Formatter.date(from: sonnetResetString) {
+               let parsedDate = Self.parseDate(sonnetResetString) {
                 sonnetResetDate = parsedDate
             } else {
                 // Default to 7 days in the future if no reset date
