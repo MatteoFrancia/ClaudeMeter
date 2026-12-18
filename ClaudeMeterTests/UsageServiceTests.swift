@@ -173,7 +173,7 @@ final class UsageServiceTests: XCTestCase {
         let responseData = try makeUsageResponseData(
             sessionUtilization: TestConstants.sessionPercentage,
             weeklyUtilization: TestConstants.weeklyPercentage,
-            sessionResetAt: nil,
+            sessionResetAt: "not-a-date",
             weeklyResetAt: TestConstants.weeklyResetDateString,
             sonnetUtilization: nil,
             sonnetResetAt: nil

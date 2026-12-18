@@ -33,9 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     the app kept stale data (eddmann/ClaudeMeter#40).
   - *What:* `UsageAPIResponse.parseDate` accepts dates with and without fractional seconds.
 
+- **One of two accounts stuck on "Server returned invalid response".** After the Cloudflare
+  fix the second account (little or no recent usage) kept failing while the first worked.
+  - *Why:* claude.ai returns `resets_at: null` for a usage window with no current consumption
+    (e.g. no messages in the last 5 hours). The parser treated a null reset date as a missing
+    critical field, so the whole response was rejected. Upstream fixed the same issue in
+    eddmann/ClaudeMeter@c385a9a, which this fork did not have.
+  - *What:* a null `resets_at` now falls back to "now + window length" (5 h session, 7 days
+    weekly/Sonnet); a malformed non-null date is still rejected.
+
 ### Tests
 
-- `NetworkServiceTests` (status/error mapping) and `UsageAPIResponseTests` (date formats).
+- `NetworkServiceTests` (status/error mapping) and `UsageAPIResponseTests` (date formats, null and malformed reset dates).
+- `UsageServiceTests.test_usageFetch_withInvalidPayload_surfacesInvalidResponse` now uses a malformed date, since a null date is valid.
 
 ## [1.3.0] - 2026-02-02
 

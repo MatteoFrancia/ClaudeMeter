@@ -63,37 +63,28 @@ extension UsageAPIResponse {
     }
 
     func toDomain() throws -> UsageData {
-        // Parse reset dates (must be present and valid)
-        let sessionResetDate: Date
-        let weeklyResetDate: Date
-
-        guard let sessionResetString = fiveHour.resetsAt,
-              let parsedDate = Self.parseDate(sessionResetString) else {
-            throw MappingError.missingCriticalField(field: "fiveHour.resetsAt")
-        }
-        sessionResetDate = parsedDate
-
-        guard let weeklyResetString = sevenDay.resetsAt,
-              let parsedDate = Self.parseDate(weeklyResetString) else {
-            throw MappingError.missingCriticalField(field: "sevenDay.resetsAt")
-        }
-        weeklyResetDate = parsedDate
+        // `resets_at` is null when a window has no current consumption
+        // (e.g. an account not used in the last 5 hours): fall back to the window length
+        let sessionResetDate = try Self.parseResetDate(
+            fiveHour.resetsAt,
+            field: "fiveHour.resetsAt",
+            fallback: Constants.Pacing.sessionWindow
+        )
+        let weeklyResetDate = try Self.parseResetDate(
+            sevenDay.resetsAt,
+            field: "sevenDay.resetsAt",
+            fallback: Constants.Pacing.weeklyWindow
+        )
 
         // Handle optional sonnet usage
-        let sonnetLimit: UsageLimit? = sevenDaySonnet.flatMap { sonnet in
-            let sonnetResetDate: Date
-
-            if let sonnetResetString = sonnet.resetsAt,
-               let parsedDate = Self.parseDate(sonnetResetString) {
-                sonnetResetDate = parsedDate
-            } else {
-                // Default to 7 days in the future if no reset date
-                sonnetResetDate = Date().addingTimeInterval(7 * 24 * 3600)
-            }
-
-            return UsageLimit(
+        let sonnetLimit: UsageLimit? = try sevenDaySonnet.map { sonnet in
+            UsageLimit(
                 utilization: sonnet.utilization,
-                resetAt: sonnetResetDate
+                resetAt: try Self.parseResetDate(
+                    sonnet.resetsAt,
+                    field: "sevenDaySonnet.resetsAt",
+                    fallback: Constants.Pacing.weeklyWindow
+                )
             )
         }
 
@@ -109,5 +100,16 @@ extension UsageAPIResponse {
             sonnetUsage: sonnetLimit,
             lastUpdated: Date()
         )
+    }
+
+    /// Null → now + fallback window; malformed non-null value → error
+    private static func parseResetDate(_ rawValue: String?, field: String, fallback: TimeInterval) throws -> Date {
+        guard let rawValue else {
+            return Date().addingTimeInterval(fallback)
+        }
+        guard let date = parseDate(rawValue) else {
+            throw MappingError.missingCriticalField(field: field)
+        }
+        return date
     }
 }

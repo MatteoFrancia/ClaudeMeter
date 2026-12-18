@@ -27,4 +27,27 @@ final class UsageAPIResponseTests: XCTestCase {
         let response = try JSONDecoder().decode(UsageAPIResponse.self, from: Data(json.utf8))
         XCTAssertNoThrow(try response.toDomain())
     }
+
+    func test_nullResetDates_fallBackToWindowLength() throws {
+        let json = #"""
+        {"five_hour":{"utilization":0.0,"resets_at":null},
+         "seven_day":{"utilization":3.0,"resets_at":null},
+         "seven_day_sonnet":{"utilization":0.0,"resets_at":null}}
+        """#
+        let before = Date()
+        let usage = try JSONDecoder().decode(UsageAPIResponse.self, from: Data(json.utf8)).toDomain()
+
+        XCTAssertEqual(usage.sessionUsage.resetAt.timeIntervalSince(before), 5 * 3600, accuracy: 5)
+        XCTAssertEqual(usage.weeklyUsage.resetAt.timeIntervalSince(before), 7 * 24 * 3600, accuracy: 5)
+        XCTAssertNotNil(usage.sonnetUsage)
+    }
+
+    func test_malformedResetDate_isRejected() throws {
+        let json = #"""
+        {"five_hour":{"utilization":1.0,"resets_at":"not-a-date"},
+         "seven_day":{"utilization":3.0,"resets_at":"2026-12-19T20:00:00+00:00"}}
+        """#
+        let response = try JSONDecoder().decode(UsageAPIResponse.self, from: Data(json.utf8))
+        XCTAssertThrowsError(try response.toDomain())
+    }
 }
